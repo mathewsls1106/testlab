@@ -1,0 +1,7 @@
+# Base para proyectos Python que no traen su propio Dockerfile.
+FROM python:3.12-slim
+RUN pip install --no-cache-dir uv pytest
+WORKDIR /app
+COPY . /app
+RUN if [ -f requirements.txt ]; then uv pip install --system -r requirements.txt; fi; \
+    if [ -f pyproject.toml ] && grep -q '^\[project\]' pyproject.toml; then uv pip install --system . || true; fi

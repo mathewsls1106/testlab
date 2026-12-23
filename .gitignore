@@ -1,0 +1,4 @@
+# Contienen fragmentos del código de los proyectos probados: no publicar.
+reportes/
+__pycache__/
+.env*

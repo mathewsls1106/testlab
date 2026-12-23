@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:18.3-bookworm
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /var/lib/postgresql/18/docker
+      TZ: UTC
+    command: [postgres, -c, timezone=UTC, -c, fsync=off, -c, full_page_writes=off,
+              -c, synchronous_commit=off, -c, shared_buffers=512MB, -c, maintenance_work_mem=512MB]
+    tmpfs: [/var/lib/postgresql]
+    shm_size: 512mb
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -h 127.0.0.1]
+      interval: 1s
+      retries: 60
+    networks: [lab]
+
+  runner:
+    image: ${LAB_IMAGE}
+    init: true
+    env_file:
+      - path: ${LAB_ENV_FILE}
+        required: false
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      BD_EFIMERA: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+      TZ: UTC
+      LAB_UID: ${LAB_UID}
+      LAB_GID: ${LAB_GID}
+    volumes:
+      - ${LAB_SRC}:/src:ro
+      - ${LAB_DIR}/lab.py:/lab/lab.py:ro
+      - ${LAB_DIR}/lab_bd.py:/lab/lab_bd.py:ro
+      - ${LAB_REPORTES}:/reportes
+      - work:/work
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [lab]
+
+volumes:
+  work:
+
+networks:
+  # Sin salida a internet: una prueba (o un mutante) no puede llegar a servicios externos reales.
+  lab:
+    internal: true

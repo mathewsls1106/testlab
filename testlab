@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Banco de pruebas temporal: corre pruebas, cobertura y mutation testing sin tocar el repo.
+set -euo pipefail
+LAB_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+uso() {
+  cat <<'U'
+Uso (desde la raíz del repo o worktree a probar):
+  testlab test  [args de pytest]                       corre las pruebas
+  testlab cov   <archivo.py>... -- <pruebas>...        cobertura de líneas y ramas de esos archivos
+  testlab mut   [-f patrón] [-j N] <archivo.py>... -- <pruebas>...
+                                                       mutation testing de esos archivos
+  testlab orden <pruebas>...                           3 corridas en orden aleatorio
+  testlab ver   <mutante>                              diff de un mutante de la última corrida
+  testlab shell                                        consola dentro del banco
+  testlab down                                         borra contenedores, BD y volumen
+U
+}
+[ $# -ge 1 ] || { uso; exit 2; }
+cmd=$1; shift
+
+export LAB_DIR LAB_SRC LAB_UID LAB_GID LAB_ENV_FILE LAB_IMAGE LAB_REPORTES
+LAB_SRC=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+LAB_UID=$(id -u); LAB_GID=$(id -g)
+id_src=$(basename "$LAB_SRC" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')-$(printf %s "$LAB_SRC" | sha1sum | cut -c1-6)
+LAB_ENV_FILE="$LAB_SRC/.envs/.local/.django"
+LAB_REPORTES="$LAB_DIR/reportes/$id_src"
+LAB_IMAGE=testlab:ninguna
+dc() { docker compose -p "testlab-$id_src" -f "$LAB_DIR/compose.yml" "$@"; }
+
+case $cmd in
+  down) dc down -v --remove-orphans; exit ;;
+  test|cov|mut|orden|ver|shell) ;;
+  *) uso; exit 2 ;;
+esac
+
+# La imagen depende solo de los requirements y Dockerfile de este worktree.
+cd "$LAB_SRC"
+if [ -f compose/django/Dockerfile ]; then
+  h=$(find requirements compose/django/Dockerfile "$LAB_DIR/Dockerfile" -type f -print0 | sort -z | xargs -0 cat | sha1sum | cut -c1-12)
+  base=(-f compose/django/Dockerfile --target dev)
+else
+  h=$({ cat requirements.txt pyproject.toml "$LAB_DIR"/Dockerfile* 2>/dev/null || true; } | sha1sum | cut -c1-12)
+  base=(-f "$LAB_DIR/Dockerfile.generico")
+fi
+LAB_IMAGE="testlab:$h"
+if ! docker image inspect "$LAB_IMAGE" >/dev/null 2>&1; then
+  echo "Construyendo $LAB_IMAGE (solo la primera vez con estos requirements)..." >&2
+  docker build -q "${base[@]}" -t "testlab-base:$h" . >/dev/null
+  docker build -q --build-arg BASE="testlab-base:$h" -t "$LAB_IMAGE" - < "$LAB_DIR/Dockerfile" >/dev/null
+fi
+
+mkdir -p "$LAB_REPORTES"
+tty=(); [ -t 0 ] && [ -t 1 ] || tty=(-T)
+dc up -d --wait postgres >/dev/null 2>&1 || { dc logs postgres; exit 1; }
+rc=0
+dc run --rm "${tty[@]}" runner python /lab/lab.py "$cmd" "$@" || rc=$?
+case $cmd in cov|mut) echo "Reportes: $LAB_REPORTES" ;; esac
+exit $rc
