@@ -37,3 +37,9 @@ Desde el repositorio o worktree que se quiere probar:
 
 - mutmut no evalúa funciones con decoradores distintos de `@staticmethod` y `@classmethod`. `testlab mut` lista las que omitió.
 - Los reportes quedan en `reportes/` e incluyen código del proyecto probado. Git los ignora: no los publiques.
+
+## Licencia
+
+Copyright 2026 UNI2 Microcrédito S.A.S. Todos los derechos no otorgados expresamente quedan reservados.
+
+Distribuido bajo la [PolyForm Noncommercial License 1.0.0](LICENSE.md): se puede usar, modificar y compartir solo con fines no comerciales y conservando el aviso de copyright. El uso comercial requiere autorización escrita de UNI2 Microcrédito S.A.S.
